@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G1 training: command builder</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1c2330;--mute:#667085;--line:#e1e5eb;--acc:#2358d6;--acc-d:#1a45ab;--bad:#c62828;--mod:#fff7e0}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:#101828;color:#fff;padding:9px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:600}
+header .v{font-size:12px;opacity:.8}
+header .sp{flex:1}
+nav{display:flex;gap:2px;background:#101828;padding:0 14px;position:sticky;top:0;z-index:5}
+nav button{background:none;border:0;color:#cbd5e1;padding:9px 16px;font:inherit;cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{color:#fff;border-color:#60a5fa;font-weight:600}
+nav button:hover{color:#fff}
+main{padding:16px 18px 40px}
+.tab{display:none;max-width:1200px;margin:0 auto}.tab.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 10px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px 14px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}
+label.c{display:flex;gap:6px;align-items:center;font-size:13px}
+input[type=text],select{font:inherit;padding:6px 8px;border:1px solid #cbd2dc;border-radius:6px;background:#fff;color:var(--ink);width:100%}
+input[type=text]:focus,select:focus{outline:2px solid #bcd0ff;border-color:var(--acc)}
+button.btn{font:inherit;border:1px solid #c3cad6;background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer}
+button.btn:hover{background:#f0f3f8}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.pri:hover{background:var(--acc-d)}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.cmdhead{display:flex;gap:10px;align-items:center;margin-top:10px}
+.cmdhead b{font-size:13px}.cmdhead .where{font-size:12px;color:#fff;background:#475467;border-radius:10px;padding:1px 9px}
+.cmdhead .where.vm{background:#b54708}.cmdhead .where.me{background:#1a7f37}
+pre.cmd{background:#0f172a;color:#e2e8f0;font:12.5px/1.55 ui-monospace,Menlo,Consolas,monospace;padding:10px 12px;border-radius:7px;white-space:pre-wrap;word-break:break-all;margin:6px 0 0}
+pre.cmd.err{background:#5b1010}
+.msg{padding:8px 12px;border-radius:7px;margin:8px 0;font-size:13px}
+.msg.w{background:#fff4d6;color:#7a4b00}.msg.i{background:#e7f0ff;color:#183a82}
+.row{display:grid;grid-template-columns:minmax(220px,34%) minmax(150px,24%) 1fr auto;gap:8px;align-items:center;padding:5px 6px;border-radius:6px;border-bottom:1px solid #f0f2f5}
+.row .k{font:12px ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+.row .d{color:var(--mute);font-size:12px}
+.row.mod{background:var(--mod)}
+.row.bad input{outline:2px solid var(--bad)}
+.row.locked{opacity:.7}
+.row input[type=checkbox]{width:18px;height:18px}
+.row .rs{visibility:hidden;border:0;background:none;color:var(--acc);cursor:pointer;font-size:12px}
+.row.mod .rs{visibility:visible}
+details.g{border:1px solid var(--line);border-radius:8px;margin:8px 0;background:#fff}
+details.g>summary{cursor:pointer;padding:8px 12px;font-weight:600;display:flex;gap:8px;align-items:center}
+details.g>summary .n{font-weight:400;color:var(--mute);font-size:12px}
+details.g>summary .c{background:#ffe9a8;color:#6b4b00;border-radius:10px;padding:0 8px;font-size:12px;font-weight:600}
+details.g .rows{padding:2px 8px 8px}
+.pill{display:inline-block;border-radius:10px;padding:1px 9px;font-size:12px;font-weight:600;background:#eceff3;color:#475467}
+.sticky{position:sticky;top:42px;z-index:4;box-shadow:0 6px 14px -10px #0004}
+code{background:#eef1f6;padding:1px 5px;border-radius:4px}
+@media(max-width:850px){.row{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>G1 training: command builder</h1>
+  <span class="v" id="ver"></span>
+  <span class="sp"></span>
+  <span class="v">builds commands only · runs nothing · settings are saved in this browser</span>
+</header>
+<nav id="nav"></nav>
+<main>
+<!-- 0 PREPARE -->
+<section class="tab" id="t-prep">
+  <div id="warn"></div>
+  <div class="card">
+    <h2>Your AWS machine</h2>
+    <p class="sub">Fills the ssh / scp commands below. Nothing is sent anywhere.</p>
+    <div class="grid">
+      <label class="f">SSH key file (on this computer)<input type="text" id="m-key" data-save placeholder="~/keys/team.pem"></label>
+      <label class="f">User on the VM<input type="text" id="m-user" data-save value="ubuntu"></label>
+      <label class="f">Public IP / hostname<input type="text" id="m-host" data-save placeholder="3.112.45.6"></label>
+    </div>
+  </div>
+  <div class="card">
+    <h2>1. Log in</h2>
+    <div data-cmd="ssh" data-where="me"></div>
+  </div>
+  <div class="card">
+    <h2>2. Get the code and set up (once per machine, 5–15 min)</h2>
+    <p class="sub">Ends with six <code>[PASS]</code>, <code>22 passed</code>, <code>SETUP OK</code>. The first line after the clone must show the commit this page was built from.</p>
+    <div data-cmd="setup" data-where="vm"></div>
+  </div>
+  <div class="card">
+    <h2>3. Copy the pose file to the machine</h2>
+    <div class="grid"><label class="f">Pose file on this computer<input type="text" id="p-local" data-save placeholder="/home/me/Downloads/committee/motion.csv"></label></div>
+    <div data-cmd="scp" data-where="me"></div>
+    <p class="sub" style="margin-top:8px">It lands in the VM user's home folder. The Stage 1 tab uses that path automatically.</p>
+  </div>
+  <div class="card">
+    <h2>Optional: training that survives an SSH disconnect</h2>
+    <p class="sub">The Stage 1 / Stage 2 commands have a "keep running after logout" box (on by default). It runs the command with <code>nohup</code> and writes a log; <code>tail -f</code> then shows it. Ctrl-C only closes the log view; training continues. Stop training from the "Watch & results" tab.</p>
+  </div>
+</section>
+
+<!-- 1 STAGE 1 -->
+<section class="tab" id="t-stage1">
+  <div class="card">
+    <h2>Stage 1: learn to track the motion</h2>
+    <div class="grid">
+      <label class="f">Pose file on the VM (empty = the file from tab 1)<input type="text" id="s1-pose" data-save></label>
+      <label class="f">Run name (optional)<input type="text" id="s1-name" data-save placeholder="auto: s1_&lt;motion&gt;"></label>
+    </div>
+    <details style="margin-top:10px"><summary><b>Motion conversion options</b> <span class="sub">(only used when the pose file is a raw committee file)</span></summary>
+      <div class="grid" style="margin-top:8px">
+        <label class="f">Motion name (default: file name)<input type="text" id="l-name" data-save></label>
+        <label class="f">Input fps (empty = from the file)<input type="text" id="l-fps" data-save placeholder="auto"></label>
+        <label class="f">Quaternion order<select id="l-quat" data-save><option>auto</option><option>wxyz</option><option>xyzw</option></select></label>
+        <label class="f">Low-pass cutoff Hz (0 = off)<input type="text" id="l-cutoff" data-save></label>
+        <label class="f">Pad start (s)<input type="text" id="l-ps" data-save></label>
+        <label class="f">Pad end (s)<input type="text" id="l-pe" data-save></label>
+        <label class="f">Ground fix<select id="l-ground" data-save><option value="percentile">percentile (one shift, keeps jumps)</option><option value="per_frame">per_frame (feet on the floor every frame)</option></select></label>
+      </div>
+      <div data-cmd="convert" data-where="vm" data-title="Convert only (optional preview, no training)"></div>
+    </details>
+  </div>
+  <div class="card sticky">
+    <div class="toolbar"><input type="text" id="s1-search" placeholder="search settings (key or description)" style="max-width:340px"><span class="pill" id="s1-count">0 changed</span>
+      <label class="c"><input type="checkbox" id="s1-bg" data-save checked> keep running after logout</label><span style="flex:1"></span><button class="btn" id="s1-reset">Reset settings</button></div>
+    <div data-cmd="stage1" data-where="vm" data-title="Stage 1 command"></div>
+  </div>
+  <div id="form-stage1"></div>
+</section>
+
+<!-- 2 STAGE 2 -->
+<section class="tab" id="t-stage2">
+  <div class="card">
+    <h2>Stage 2: add domain randomization and smoothness</h2>
+    <p class="sub">After Stage 1 finishes it prints <code>last checkpoint : …/model_N.pt</code>. Paste that here. On the VM, <code>cat runs/LATEST_STAGE1.txt</code> shows it again. A run folder also works; its newest checkpoint is used.</p>
+    <div class="grid">
+      <label class="f">Stage-1 checkpoint on the VM<input type="text" id="s2-ck" data-save placeholder="runs/s1_motion_ip-172-31-0-1_20261215-101500/model_2999.pt"></label>
+      <label class="f">Run name (optional)<input type="text" id="s2-name" data-save placeholder="auto: s2_&lt;stage-1 name&gt;"></label>
+    </div>
+    <div class="msg i">🔒 rows (network size, observations, task) are copied from the Stage 1 tab: they must equal what the checkpoint was trained with. Change them on the Stage 1 tab if you changed them there.</div>
+  </div>
+  <div class="card sticky">
+    <div class="toolbar"><input type="text" id="s2-search" placeholder="search settings (key or description)" style="max-width:340px"><span class="pill" id="s2-count">0 changed</span>
+      <label class="c"><input type="checkbox" id="s2-bg" data-save checked> keep running after logout</label><span style="flex:1"></span><button class="btn" id="s2-reset">Reset settings</button></div>
+    <div data-cmd="stage2" data-where="vm" data-title="Stage 2 command"></div>
+  </div>
+  <div id="form-stage2"></div>
+</section>
+
+<!-- 3 RESULTS -->
+<section class="tab" id="t-results">
+  <div class="card">
+    <h2>Watch training</h2>
+    <p class="sub">One command per box. <code>tail -f</code> shows the live log; Ctrl-C closes the view and training keeps going.</p>
+    <div data-cmd="w1" data-where="vm" data-title="Stage 1 log"></div>
+    <div data-cmd="w2" data-where="vm" data-title="Stage 2 log"></div>
+    <div data-cmd="w3" data-where="vm" data-title="GPU busy?"></div>
+    <div data-cmd="w4" data-where="vm" data-title="Result paths of the last finished runs + newest run folders"></div>
+  </div>
+  <div class="card">
+    <h2>Stop training (same as Ctrl-C: logs saved, checkpoints kept)</h2>
+    <div data-cmd="stop" data-where="vm"></div>
+  </div>
+  <div class="card">
+    <h2>Pick a run and checkpoint</h2>
+    <p class="sub">Names come from the <code>STAGE1/STAGE2 RESULT</code> block, or from <code>ls -t runs | head</code> on the VM.</p>
+    <div class="grid">
+      <label class="f">Run folder name<input type="text" id="r-run" data-save placeholder="s2_motion_ip-172-31-0-1_20261215-180000"></label>
+      <label class="f">Checkpoint<input type="text" id="r-ck" data-save placeholder="model_7999.pt"></label>
+    </div>
+    <div data-cmd="eval" data-where="vm" data-title="Evaluate in the committee-style simulator"></div>
+    <div data-cmd="package" data-where="vm" data-title="Package this checkpoint (ONNX + metadata + motion + runner)"></div>
+    <div data-cmd="download" data-where="me" data-title="Download to this computer"></div>
+  </div>
+</section>
+</main>
+
+<script>
+"use strict";
+const D={"stage1": [{"path": "training.max_iterations", "default": 30000, "help": "PPO iterations (this repo default 30001)", "choices": null, "group": "training", "main": true}, {"path": "training.num_envs", "default": 4096, "help": "parallel envs; GPU memory ~0.9 MB per env (8 GB laptop: <=8192, 24 GB RTX 4090: ~20000)", "choices": null, "group": "training", "main": true}, {"path": "training.seed", "default": 1, "help": "", "choices": null, "group": "training", "main": true}, {"path": "training.save_interval", "default": 500, "help": "checkpoint every N iterations", "choices": null, "group": "training", "main": true}, {"path": "training.learning_rate", "default": 0.001, "help": "initial lr (schedule below)", "choices": null, "group": "training", "main": true}, {"path": "task", "default": "Unitree-G1-23DOF-Tracking-No-State-Estimation", "help": "registered mjlab task id (No-State-Estimation = actor has no root pos/lin-vel)", "choices": null, "group": "general", "main": false}, {"path": "gpu", "default": 0, "help": "CUDA device index on this machine", "choices": null, "group": "general", "main": false}, {"path": "training.num_steps_per_env", "default": 24, "help": "rollout length", "choices": null, "group": "training", "main": false}, {"path": "training.lr_schedule", "default": "adaptive", "help": "adaptive (KL-based) | fixed", "choices": ["adaptive", "fixed"], "group": "training", "main": false}, {"path": "training.desired_kl", "default": 0.01, "help": "target KL for adaptive schedule", "choices": null, "group": "training", "main": false}, {"path": "training.entropy_coef", "default": 0.005, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.num_learning_epochs", "default": 5, "help": "PPO epochs", "choices": null, "group": "training", "main": false}, {"path": "training.num_mini_batches", "default": 4, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.gamma", "default": 0.99, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.lam", "default": 0.95, "help": "GAE lambda", "choices": null, "group": "training", "main": false}, {"path": "training.clip_param", "default": 0.2, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.max_grad_norm", "default": 1.0, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.value_loss_coef", "default": 1.0, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.init_noise_std", "default": 1.0, "help": "initial action std", "choices": null, "group": "training", "main": false}, {"path": "training.actor_hidden", "default": [512, 256, 128], "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.critic_hidden", "default": [512, 256, 128], "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.activation", "default": "elu", "help": "elu | relu | tanh | selu ...", "choices": ["elu", "relu", "tanh", "selu"], "group": "training", "main": false}, {"path": "training.video", "default": false, "help": "periodic training videos (slow)", "choices": null, "group": "training", "main": false}, {"path": "timing.physics_dt", "default": 0.005, "help": "seconds (task default 0.005; unitree_mujoco default 0.002)", "choices": null, "group": "timing", "main": false}, {"path": "timing.decimation", "default": 4, "help": "physics steps per policy step -> control dt = physics_dt*decimation (0.02 = 50 Hz)", "choices": null, "group": "timing", "main": false}, {"path": "timing.episode_length_s", "default": 10.0, "help": "", "choices": null, "group": "timing", "main": false}, {"path": "observations.history_length", "default": 0, "help": "N-step actor proprio history (0 = none, 5 = last 5 frames)", "choices": null, "group": "observations", "main": false}, {"path": "observations.future_frames", "default": 1, "help": "reference frames fed to actor; only 1 is supported by MotionCommand (else error)", "choices": null, "group": "observations", "main": false}, {"path": "observations.actor_privileged", "default": false, "help": "true -> task with state estimation (root pos/lin vel in actor). Keep false for deployment w/o estimator", "choices": null, "group": "observations", "main": false}, {"path": "observations.critic_dr_params", "default": false, "help": "critic additionally sees sampled randomization params (kp/kd/effort/mass/friction...)", "choices": null, "group": "observations", "main": false}, {"path": "observations.delay_steps", "default": [0, 0], "help": "observation delay range in POLICY steps (actor terms), e.g. [0, 1]", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.enabled", "default": true, "help": "actor observation corruption", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.anchor_ori", "default": 0.05, "help": "+/- uniform (also stands in for 'gravity' noise)", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.anchor_pos", "default": 0.25, "help": "only if actor_privileged", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.base_lin_vel", "default": 0.5, "help": "only if actor_privileged", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.base_ang_vel", "default": 0.2, "help": "", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.joint_pos", "default": 0.01, "help": "", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.joint_vel", "default": 0.5, "help": "", "choices": null, "group": "observations", "main": false}, {"path": "rewards.motion_global_root_pos.weight", "default": 0.5, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_global_root_pos.std", "default": 0.3, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_global_root_ori.weight", "default": 0.5, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_global_root_ori.std", "default": 0.4, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_pos.weight", "default": 1.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_pos.std", "default": 0.3, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_ori.weight", "default": 1.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_ori.std", "default": 0.4, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_lin_vel.weight", "default": 1.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_lin_vel.std", "default": 1.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_ang_vel.weight", "default": 1.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_ang_vel.std", "default": 3.14, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.action_rate_l2.weight", "default": -0.1, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.joint_limit.weight", "default": -10.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.self_collisions.weight", "default": -10.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.joint_acc_l2.weight", "default": 0.0, "help": "suggested -2.5e-7", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.joint_torques_l2.weight", "default": 0.0, "help": "suggested -1e-5", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.action_acc_l2.weight", "default": 0.0, "help": "action 2nd difference, suggested -0.05", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.foot_slip.weight", "default": 0.0, "help": "suggested -0.1 ; contact proxy = ankle link z < thresh", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.foot_slip.height_thresh", "default": 0.07, "help": "suggested -0.1 ; contact proxy = ankle link z < thresh", "choices": null, "group": "rewards", "main": false}, {"path": "terminations.anchor_pos_z", "default": 0.25, "help": "|anchor z error| m", "choices": null, "group": "terminations", "main": false}, {"path": "terminations.anchor_ori", "default": 0.8, "help": "projected-gravity z error", "choices": null, "group": "terminations", "main": false}, {"path": "terminations.ee_body_pos_z", "default": 0.25, "help": "ankle/wrist z error m", "choices": null, "group": "terminations", "main": false}, {"path": "sampling.mode", "default": "adaptive", "help": "adaptive | uniform | start", "choices": ["adaptive", "uniform", "start"], "group": "sampling", "main": false}, {"path": "sampling.kernel_size", "default": 1, "help": "smoothing kernel over time bins", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.lambda", "default": 0.8, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.uniform_ratio", "default": 0.1, "help": "fraction of uniform sampling mixed in", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.alpha", "default": 0.001, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.x", "default": 0.05, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.y", "default": 0.05, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.z", "default": 0.01, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.roll", "default": 0.1, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.pitch", "default": 0.1, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.yaw", "default": 0.2, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.joint_position_range", "default": 0.1, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "action.scale_multiplier", "default": 1.0, "help": "multiplies the per-joint action scale (0.25*effort/kp)", "choices": null, "group": "action", "main": false}, {"path": "action.ema_filter", "default": false, "help": "a = alpha*a_t + (1-alpha)*a_prev_filtered; SAME in deploy/mujoco_runner.py", "choices": null, "group": "action", "main": false}, {"path": "action.ema_alpha", "default": 0.6, "help": "", "choices": null, "group": "action", "main": false}, {"path": "action.delay_steps", "default": [0, 0], "help": "action/actuator command delay in POLICY steps (converted to physics steps)", "choices": null, "group": "action", "main": false}, {"path": "domain_randomization.ramp_iterations", "default": 0, "help": "linear ramp of all ranges from nominal to full over N PPO iterations (0 = immediately full)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.friction.enabled", "default": false, "help": "foot geom sliding friction (MuJoCo has one mu; no static/dynamic split)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.friction.range", "default": [0.3, 1.2], "help": "foot geom sliding friction (MuJoCo has one mu; no static/dynamic split)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.link_mass_scale.enabled", "default": false, "help": "all links, density scale (mass+inertia consistent)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.link_mass_scale.range", "default": [0.85, 1.15], "help": "all links, density scale (mass+inertia consistent)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.torso_payload_kg.enabled", "default": false, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.torso_payload_kg.range", "default": [-1.0, 3.0], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.wrist_mass_kg.enabled", "default": false, "help": "added per hand", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.wrist_mass_kg.range", "default": [0.0, 0.7], "help": "added per hand", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.torso_com_m.enabled", "default": true, "help": "xyz offset (stage-1 default is ON)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.torso_com_m.range", "default": [-0.05, 0.05], "help": "xyz offset (stage-1 default is ON)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.kp_scale.enabled", "default": false, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.kp_scale.range", "default": [0.75, 1.25], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.kd_scale.enabled", "default": false, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.kd_scale.range", "default": [0.7, 1.3], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.effort_scale.enabled", "default": false, "help": "motor strength / effort limit", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.effort_scale.range", "default": [0.75, 1.1], "help": "motor strength / effort limit", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.encoder_bias_rad.enabled", "default": true, "help": "stage-1 default is ON", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.encoder_bias_rad.range", "default": [-0.01, 0.01], "help": "stage-1 default is ON", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_frictionloss.enabled", "default": false, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_frictionloss.range", "default": [0.0, 0.4], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_damping.enabled", "default": false, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_damping.range", "default": [0.0, 0.1], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_armature_scale.enabled", "default": false, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_armature_scale.range", "default": [0.8, 1.25], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.push.enabled", "default": true, "help": "uniform +/- ; stage-1 default", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.push.interval_s", "default": [1.0, 3.0], "help": "uniform +/- ; stage-1 default", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.push.lin_vel", "default": 0.5, "help": "uniform +/- ; stage-1 default", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.push.ang_vel", "default": 0.0, "help": "uniform +/- ; stage-1 default", "choices": null, "group": "domain_randomization", "main": false}], "stage2": [{"path": "training.max_iterations", "default": 8000, "help": "PPO iterations (this repo default 30001)", "choices": null, "group": "training", "main": true}, {"path": "training.num_envs", "default": 4096, "help": "parallel envs; GPU memory ~0.9 MB per env (8 GB laptop: <=8192, 24 GB RTX 4090: ~20000)", "choices": null, "group": "training", "main": true}, {"path": "training.seed", "default": 1, "help": "", "choices": null, "group": "training", "main": true}, {"path": "training.save_interval", "default": 500, "help": "checkpoint every N iterations", "choices": null, "group": "training", "main": true}, {"path": "training.learning_rate", "default": 0.0003, "help": "initial lr (schedule below)", "choices": null, "group": "training", "main": true}, {"path": "task", "default": "Unitree-G1-23DOF-Tracking-No-State-Estimation", "help": "registered mjlab task id (No-State-Estimation = actor has no root pos/lin-vel)", "choices": null, "group": "general", "main": false}, {"path": "gpu", "default": 0, "help": "CUDA device index on this machine", "choices": null, "group": "general", "main": false}, {"path": "training.num_steps_per_env", "default": 24, "help": "rollout length", "choices": null, "group": "training", "main": false}, {"path": "training.lr_schedule", "default": "adaptive", "help": "adaptive (KL-based) | fixed", "choices": ["adaptive", "fixed"], "group": "training", "main": false}, {"path": "training.desired_kl", "default": 0.01, "help": "target KL for adaptive schedule", "choices": null, "group": "training", "main": false}, {"path": "training.entropy_coef", "default": 0.002, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.num_learning_epochs", "default": 5, "help": "PPO epochs", "choices": null, "group": "training", "main": false}, {"path": "training.num_mini_batches", "default": 4, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.gamma", "default": 0.99, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.lam", "default": 0.95, "help": "GAE lambda", "choices": null, "group": "training", "main": false}, {"path": "training.clip_param", "default": 0.2, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.max_grad_norm", "default": 1.0, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.value_loss_coef", "default": 1.0, "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.init_noise_std", "default": 0.5, "help": "initial action std", "choices": null, "group": "training", "main": false}, {"path": "training.actor_hidden", "default": [512, 256, 128], "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.critic_hidden", "default": [512, 256, 128], "help": "", "choices": null, "group": "training", "main": false}, {"path": "training.activation", "default": "elu", "help": "elu | relu | tanh | selu ...", "choices": ["elu", "relu", "tanh", "selu"], "group": "training", "main": false}, {"path": "training.video", "default": false, "help": "periodic training videos (slow)", "choices": null, "group": "training", "main": false}, {"path": "timing.physics_dt", "default": 0.005, "help": "seconds (task default 0.005; unitree_mujoco default 0.002)", "choices": null, "group": "timing", "main": false}, {"path": "timing.decimation", "default": 4, "help": "physics steps per policy step -> control dt = physics_dt*decimation (0.02 = 50 Hz)", "choices": null, "group": "timing", "main": false}, {"path": "timing.episode_length_s", "default": 10.0, "help": "", "choices": null, "group": "timing", "main": false}, {"path": "observations.history_length", "default": 0, "help": "N-step actor proprio history (0 = none, 5 = last 5 frames)", "choices": null, "group": "observations", "main": false}, {"path": "observations.future_frames", "default": 1, "help": "reference frames fed to actor; only 1 is supported by MotionCommand (else error)", "choices": null, "group": "observations", "main": false}, {"path": "observations.actor_privileged", "default": false, "help": "true -> task with state estimation (root pos/lin vel in actor). Keep false for deployment w/o estimator", "choices": null, "group": "observations", "main": false}, {"path": "observations.critic_dr_params", "default": false, "help": "critic additionally sees sampled randomization params (kp/kd/effort/mass/friction...)", "choices": null, "group": "observations", "main": false}, {"path": "observations.delay_steps", "default": [0, 1], "help": "observation delay range in POLICY steps (actor terms), e.g. [0, 1]", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.enabled", "default": true, "help": "actor observation corruption", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.anchor_ori", "default": 0.05, "help": "+/- uniform (also stands in for 'gravity' noise)", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.anchor_pos", "default": 0.25, "help": "only if actor_privileged", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.base_lin_vel", "default": 0.5, "help": "only if actor_privileged", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.base_ang_vel", "default": 0.2, "help": "", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.joint_pos", "default": 0.01, "help": "", "choices": null, "group": "observations", "main": false}, {"path": "observations.noise.joint_vel", "default": 0.5, "help": "", "choices": null, "group": "observations", "main": false}, {"path": "rewards.motion_global_root_pos.weight", "default": 0.5, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_global_root_pos.std", "default": 0.3, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_global_root_ori.weight", "default": 0.5, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_global_root_ori.std", "default": 0.4, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_pos.weight", "default": 1.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_pos.std", "default": 0.3, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_ori.weight", "default": 1.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_ori.std", "default": 0.4, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_lin_vel.weight", "default": 1.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_lin_vel.std", "default": 1.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_ang_vel.weight", "default": 1.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.motion_body_ang_vel.std", "default": 3.14, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.action_rate_l2.weight", "default": -0.3, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.joint_limit.weight", "default": -10.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.self_collisions.weight", "default": -10.0, "help": "weight 0 => term disabled. std = exp-kernel width", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.joint_acc_l2.weight", "default": -2.5e-07, "help": "suggested -2.5e-7", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.joint_torques_l2.weight", "default": -1e-05, "help": "suggested -1e-5", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.action_acc_l2.weight", "default": -0.05, "help": "action 2nd difference, suggested -0.05", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.foot_slip.weight", "default": -0.1, "help": "suggested -0.1 ; contact proxy = ankle link z < thresh", "choices": null, "group": "rewards", "main": false}, {"path": "rewards.foot_slip.height_thresh", "default": 0.07, "help": "suggested -0.1 ; contact proxy = ankle link z < thresh", "choices": null, "group": "rewards", "main": false}, {"path": "terminations.anchor_pos_z", "default": 0.25, "help": "|anchor z error| m", "choices": null, "group": "terminations", "main": false}, {"path": "terminations.anchor_ori", "default": 0.8, "help": "projected-gravity z error", "choices": null, "group": "terminations", "main": false}, {"path": "terminations.ee_body_pos_z", "default": 0.25, "help": "ankle/wrist z error m", "choices": null, "group": "terminations", "main": false}, {"path": "sampling.mode", "default": "adaptive", "help": "adaptive | uniform | start", "choices": ["adaptive", "uniform", "start"], "group": "sampling", "main": false}, {"path": "sampling.kernel_size", "default": 1, "help": "smoothing kernel over time bins", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.lambda", "default": 0.8, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.uniform_ratio", "default": 0.1, "help": "fraction of uniform sampling mixed in", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.alpha", "default": 0.001, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.x", "default": 0.05, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.y", "default": 0.05, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.z", "default": 0.01, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.roll", "default": 0.1, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.pitch", "default": 0.1, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.pose_range.yaw", "default": 0.2, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "sampling.joint_position_range", "default": 0.1, "help": "BeyondMimic adaptive sampling of reset time within the motion", "choices": null, "group": "sampling", "main": false}, {"path": "action.scale_multiplier", "default": 1.0, "help": "multiplies the per-joint action scale (0.25*effort/kp)", "choices": null, "group": "action", "main": false}, {"path": "action.ema_filter", "default": false, "help": "a = alpha*a_t + (1-alpha)*a_prev_filtered; SAME in deploy/mujoco_runner.py", "choices": null, "group": "action", "main": false}, {"path": "action.ema_alpha", "default": 0.6, "help": "", "choices": null, "group": "action", "main": false}, {"path": "action.delay_steps", "default": [0, 2], "help": "action/actuator command delay in POLICY steps (converted to physics steps)", "choices": null, "group": "action", "main": false}, {"path": "domain_randomization.ramp_iterations", "default": 500, "help": "linear ramp of all ranges from nominal to full over N PPO iterations (0 = immediately full)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.friction.enabled", "default": true, "help": "foot geom sliding friction (MuJoCo has one mu; no static/dynamic split)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.friction.range", "default": [0.3, 1.6], "help": "foot geom sliding friction (MuJoCo has one mu; no static/dynamic split)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.link_mass_scale.enabled", "default": true, "help": "all links, density scale (mass+inertia consistent)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.link_mass_scale.range", "default": [0.85, 1.15], "help": "all links, density scale (mass+inertia consistent)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.torso_payload_kg.enabled", "default": true, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.torso_payload_kg.range", "default": [-1.0, 3.0], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.wrist_mass_kg.enabled", "default": true, "help": "added per hand", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.wrist_mass_kg.range", "default": [0.0, 0.7], "help": "added per hand", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.torso_com_m.enabled", "default": true, "help": "xyz offset (stage-1 default is ON)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.torso_com_m.range", "default": [-0.05, 0.05], "help": "xyz offset (stage-1 default is ON)", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.kp_scale.enabled", "default": true, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.kp_scale.range", "default": [0.75, 1.25], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.kd_scale.enabled", "default": true, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.kd_scale.range", "default": [0.7, 1.3], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.effort_scale.enabled", "default": true, "help": "motor strength / effort limit", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.effort_scale.range", "default": [0.75, 1.1], "help": "motor strength / effort limit", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.encoder_bias_rad.enabled", "default": true, "help": "stage-1 default is ON", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.encoder_bias_rad.range", "default": [-0.02, 0.02], "help": "stage-1 default is ON", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_frictionloss.enabled", "default": true, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_frictionloss.range", "default": [0.0, 0.4], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_damping.enabled", "default": true, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_damping.range", "default": [0.0, 0.1], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_armature_scale.enabled", "default": true, "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.joint_armature_scale.range", "default": [0.8, 1.25], "help": "", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.push.enabled", "default": true, "help": "uniform +/- ; stage-1 default", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.push.interval_s", "default": [3.0, 8.0], "help": "uniform +/- ; stage-1 default", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.push.lin_vel", "default": 1.0, "help": "uniform +/- ; stage-1 default", "choices": null, "group": "domain_randomization", "main": false}, {"path": "domain_randomization.push.ang_vel", "default": 0.5, "help": "uniform +/- ; stage-1 default", "choices": null, "group": "domain_randomization", "main": false}], "locked": ["task", "observations.history_length", "observations.critic_dr_params", "observations.actor_privileged", "training.actor_hidden", "training.critic_hidden", "training.activation"], "loader": {"cutoff_hz": 7.0, "pad_start_s": 1.0, "pad_end_s": 1.0, "fps": null, "quat_order": "auto"}, "repo_url": "https://github.com/varilltosh/setup_train-.git", "commit": "b20d138", "dirty": false, "unpushed": 4, "built": "2026-12-14 17:09"};
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+function h(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v)}for(const k of kids.flat())if(k!=null&&k!==false)e.append(k.nodeType?k:document.createTextNode(String(k)));return e}
+const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const clone=v=>JSON.parse(JSON.stringify(v));
+const val=id=>$('#'+id).value.trim();
+const safe=n=>n.replace(/[^\w.-]/g,'_');
+const base=p=>String(p||'').replace(/\/+$/,'').split('/').pop();
+const stem=p=>base(p).replace(/\.[^.]+$/,'');
+
+/* ---------------- shell helpers ---------------- */
+const shq=t=>/^[\w.:\/=+\-,@%~]+$/.test(t)?t:"'"+t.replace(/'/g,"'\\''")+"'";
+function cliVal(v){if(typeof v==='string')return /^(true|false|null|yes|no|on|off|~|[-+.\d].*|)$/i.test(v)?JSON.stringify(v):v;return JSON.stringify(v)}
+const fmt=parts=>parts.length>3?parts.join(' \\\n    '):parts.join(' ');
+const flat=t=>t.replace(/ \\\n {4}/g,' ');
+function M(){return{key:val('m-key')||'KEY.pem',user:val('m-user')||'ubuntu',host:val('m-host')||'EC2_IP'}}
+const home=()=>M().user==='root'?'/root':'/home/'+M().user;
+
+/* ---------------- forms ---------------- */
+const S={stage1:{fields:D.stage1,vals:{},bad:{}},stage2:{fields:D.stage2,vals:{},bad:{}}};
+const isLocked=(stage,path)=>stage==='stage2'&&D.locked.includes(path);
+function syncLocked(){for(const k of D.locked)if(k in S.stage1.vals)S.stage2.vals[k]=clone(S.stage1.vals[k])}
+function parseText(def,txt){
+  if(Array.isArray(def)){try{const v=JSON.parse(txt);return Array.isArray(v)?[v,true]:[txt,false]}catch(e){return[txt,false]}}
+  if(def===null){const t=txt.trim();if(t==='')return[null,true];try{return[JSON.parse(t),true]}catch(e){return[t,true]}}
+  if(typeof def==='object'){try{return[JSON.parse(txt),true]}catch(e){return[txt,false]}}
+  return[txt,true];
+}
+function showText(def,v){if(typeof def==='string')return v==null?'':String(v);if(v===null)return'';return JSON.stringify(v)}
+function fieldRow(stage,f){
+  const st=S[stage],def=f.default,locked=isLocked(stage,f.path);
+  const row=h('div',{class:'row'+(locked?' locked':''),'data-path':f.path,'data-text':(f.path+' '+f.help).toLowerCase()});
+  const set=(v,ok=true)=>{st.vals[f.path]=v;st.bad[f.path]=!ok;row.classList.toggle('mod',!eq(v,def));row.classList.toggle('bad',!ok);changed(stage)};
+  let inp;const v0=st.vals[f.path];
+  if(typeof def==='boolean'){inp=h('input',{type:'checkbox'});inp.checked=!!v0;inp.onchange=()=>set(inp.checked)}
+  else if(f.choices){const ch=f.choices.includes(String(v0))?f.choices:[...f.choices,String(v0)];inp=h('select',{},ch.map(c=>h('option',{value:c},c)));inp.value=String(v0);inp.onchange=()=>set(inp.value)}
+  else if(typeof def==='number'){inp=h('input',{type:'text',value:String(v0)});inp.oninput=()=>{const t=inp.value.trim(),n=Number(t);set(n,t!==''&&isFinite(n))}}
+  else{inp=h('input',{type:'text',value:showText(def,v0)});inp.oninput=()=>{const[v,ok]=parseText(def,inp.value);set(v,ok)}}
+  if(locked)inp.disabled=true;
+  const rs=h('button',{class:'rs',title:'back to default',onclick:()=>{st.vals[f.path]=clone(def);st.bad[f.path]=false;row.replaceWith(fieldRow(stage,f));changed(stage)}},locked?'':'reset');
+  row.append(h('div',{class:'k'},(locked?'🔒 ':'')+f.path),h('div',{},inp),h('div',{class:'d'},(f.help?f.help+'  ':'')+'default: '+showText(def,def)),rs);
+  row.classList.toggle('mod',!eq(v0,def));
+  return row;
+}
+function renderForm(stage){
+  if(stage==='stage2')syncLocked();
+  const st=S[stage],root=$('#form-'+stage);root.replaceChildren();
+  const groups={},main=h('div',{class:'card'},h('h2',{},'Main settings'));
+  for(const f of st.fields){if(f.main)main.append(fieldRow(stage,f));else(groups[f.group]=groups[f.group]||[]).push(f)}
+  root.append(main);
+  const order=['training','rewards','domain_randomization','observations','action','timing','sampling','terminations','general'];
+  const rank=g=>order.indexOf(g)<0?99:order.indexOf(g);
+  for(const g of Object.keys(groups).sort((a,b)=>rank(a)-rank(b))){
+    const rows=h('div',{class:'rows'});groups[g].forEach(f=>rows.append(fieldRow(stage,f)));
+    root.append(h('details',{class:'g','data-g':g},h('summary',{},h('span',{},g),h('span',{class:'n'},groups[g].length+' settings'),h('span',{class:'c',style:'display:none'},'')),rows));
+  }
+  applySearch(stage);changed(stage,true);
+}
+function changes(stage){const st=S[stage],out={};for(const f of st.fields){if(isLocked(stage,f.path))continue;if(!eq(st.vals[f.path],f.default))out[f.path]=st.vals[f.path]}return out}
+function changed(stage,noSave){
+  const st=S[stage];let n=0;const per={};
+  for(const f of st.fields)if(!eq(st.vals[f.path],f.default)){n++;per[f.group]=(per[f.group]||0)+1}
+  $('#'+(stage==='stage1'?'s1':'s2')+'-count').textContent=n+' changed';
+  $$(`#form-${stage} details.g`).forEach(d=>{const c=d.querySelector('.c'),k=per[d.dataset.g]||0;c.style.display=k?'':'none';c.textContent=k+' changed'});
+  renderCmds();if(!noSave)save();
+}
+function applySearch(stage){
+  const q=$('#'+(stage==='stage1'?'s1':'s2')+'-search').value.toLowerCase().trim();
+  $$(`#form-${stage} .row`).forEach(r=>{r.style.display=!q||r.dataset.text.includes(q)?'':'none'});
+  $$(`#form-${stage} details.g`).forEach(d=>{const any=[...d.querySelectorAll('.row')].some(r=>r.style.display!=='none');d.style.display=any?'':'none';if(q)d.open=any});
+}
+function resetStage(stage){const st=S[stage];st.vals={};st.bad={};for(const f of st.fields)st.vals[f.path]=clone(f.default);renderForm(stage);save()}
+
+/* ---------------- commands ---------------- */
+function vmPose(){const p=val('s1-pose');if(p)return p;const l=val('p-local');return l?home()+'/'+base(l):'<pose file on the VM>'}
+function loaderArgs(){
+  const a=[],L=D.loader;
+  if(val('l-name'))a.push('--motion_name:'+safe(val('l-name')));
+  if(val('l-fps')&&val('l-fps')!=='auto')a.push('--fps:'+val('l-fps'));
+  if($('#l-quat').value!=='auto')a.push('--quat:'+$('#l-quat').value);
+  if(val('l-cutoff')!==''&&+val('l-cutoff')!==L.cutoff_hz)a.push('--cutoff:'+val('l-cutoff'));
+  if(val('l-ps')!==''&&+val('l-ps')!==L.pad_start_s)a.push('--pad_start:'+val('l-ps'));
+  if(val('l-pe')!==''&&+val('l-pe')!==L.pad_end_s)a.push('--pad_end:'+val('l-pe'));
+  if($('#l-ground').value!=='percentile')a.push('--ground:'+$('#l-ground').value);
+  return a.map(shq);
+}
+function stageParts(stage){
+  const st=S[stage];if(stage==='stage2')syncLocked();
+  const p=[stage==='stage1'?'./train_stage1.sh':'./train_stage2.sh'];
+  if(stage==='stage1'){p.push(shq('pose:'+vmPose()),...loaderArgs())}
+  else p.push(shq('ch:'+(val('s2-ck')||'<stage-1 checkpoint on the VM>')));
+  const nm=val(stage==='stage1'?'s1-name':'s2-name');if(nm)p.push(shq('--name:'+safe(nm)));
+  for(const f of st.fields){const v=st.vals[f.path];if(!eq(v,f.default))p.push(shq(`--${f.path}:${cliVal(v)}`))}
+  return p;
+}
+function logName(stage){
+  if(stage==='stage1')return 's1_'+safe(val('s1-name')||val('l-name')||stem(vmPose()).replace(/^<.*/,'motion'))+'.log';
+  const ck=val('s2-ck'),run=ck.endsWith('.pt')?base(ck.replace(/\/[^/]*$/,'')):base(ck);
+  return 's2_'+safe(val('s2-name')||run.replace(/_[^_]+_\d{8}-\d{6}$/,'').replace(/^s1_/,'')||'run')+'.log';
+}
+function stageCmd(stage){
+  const st=S[stage];
+  if(Object.values(st.bad).some(Boolean))return{err:'# fix the red settings below first'};
+  const parts=stageParts(stage),bg=$('#'+(stage==='stage1'?'s1':'s2')+'-bg').checked;
+  const head='cd ~/setup_train\n';
+  if(!bg)return{text:head+fmt(parts)};
+  const log=logName(stage);
+  return{text:head+'PYTHONUNBUFFERED=1 nohup '+fmt(parts)+` > ${log} 2>&1 &\ntail -f ${log}`};
+}
+const CMDS={
+  ssh:()=>`ssh -i ${shq(M().key)} ${M().user}@${M().host}`,
+  setup:()=>`git clone ${D.repo_url} ~/setup_train\ncd ~/setup_train\ngit log --oneline -1          # should show ${D.commit}\n./setup.sh`,
+  scp:()=>`scp -i ${shq(M().key)} ${shq(val('p-local')||'<pose file on this computer>')} ${M().user}@${M().host}:~/`,
+  convert:()=>'cd ~/setup_train\n'+fmt(['./convert.sh',shq('pose:'+vmPose()),...loaderArgs()]),
+  stage1:()=>stageCmd('stage1'),
+  stage2:()=>stageCmd('stage2'),
+  w1:()=>`tail -f ~/setup_train/${logName('stage1')}`,
+  w2:()=>`tail -f ~/setup_train/${logName('stage2')}`,
+  w3:()=>`nvidia-smi`,
+  w4:()=>`cd ~/setup_train && cat runs/LATEST_STAGE*.txt; ls -t runs | head`,
+  stop:()=>`pkill -INT -f stage_cli.py`,
+  eval:()=>{const r=val('r-run')||'<run folder>',c=val('r-ck')||'model_N.pt';return `cd ~/setup_train\nscripts/eval.sh runs/${shq(r)} ${shq(c)} --episodes 200 --workers 8`},
+  package:()=>{const r=val('r-run')||'<run folder>',c=val('r-ck')||'model_N.pt';return `cd ~/setup_train && source env.sh\npython tools/package_policy.py runs/${shq(r)} runs/${shq(r)}/${shq(c)} --out submission/${shq(r+'_'+stem(c))}`},
+  download:()=>{const r=val('r-run')||'<run folder>',c=val('r-ck')||'model_N.pt',m=M(),k=shq(m.key);
+    return `scp -r -i ${k} ${m.user}@${m.host}:~/setup_train/submission/${shq(r+'_'+stem(c))} .     # policy package\nscp -r -i ${k} ${m.user}@${m.host}:~/setup_train/runs/${shq(r)} .     # whole run folder (checkpoints, logs)`},
+};
+const WHERE={vm:['vm','run on the AWS machine'],me:['me','run on this computer']};
+function buildCmdBlocks(){
+  $$('[data-cmd]').forEach(el=>{
+    const id=el.dataset.cmd,[cls,label]=WHERE[el.dataset.where];
+    const pre=h('pre',{class:'cmd',id:'cmd-'+id});
+    const btn=h('button',{class:'btn pri',onclick:e=>copy(pre.dataset.copy,e.target)},'📋 Copy');
+    el.replaceChildren(h('div',{class:'cmdhead'},el.dataset.title?h('b',{},el.dataset.title):null,h('span',{class:'where '+cls},label),h('span',{style:'flex:1'}),btn),pre);
+  });
+}
+function renderCmds(){
+  for(const[id,fn]of Object.entries(CMDS)){
+    const pre=$('#cmd-'+id);if(!pre)continue;
+    let r=fn();if(typeof r==='string')r={text:r};
+    pre.classList.toggle('err',!!r.err);pre.textContent=r.err||r.text;pre.dataset.copy=r.err?'':flat(r.text);
+  }
+}
+async function copy(t,btn){
+  if(!t)return;
+  try{await navigator.clipboard.writeText(t)}
+  catch(e){const ta=h('textarea',{style:'position:fixed;left:-9999px'});ta.value=t;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove()}
+  const o=btn.textContent;btn.textContent='✓ Copied';setTimeout(()=>btn.textContent=o,1400);
+}
+
+/* ---------------- persistence ---------------- */
+const KEY='g1cmd.v1';
+function save(){
+  const o={inputs:{},ch1:changes('stage1'),ch2:changes('stage2')};
+  $$('[data-save]').forEach(e=>o.inputs[e.id]=e.type==='checkbox'?e.checked:e.value);
+  try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}
+}
+function load(){
+  let o=null;try{o=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+  for(const st of['stage1','stage2'])for(const f of S[st].fields)S[st].vals[f.path]=clone(f.default);
+  if(!o)return;
+  for(const[id,v]of Object.entries(o.inputs||{})){const e=$('#'+id);if(!e)continue;if(e.type==='checkbox')e.checked=!!v;else e.value=v}
+  for(const[st,ch]of[['stage1',o.ch1],['stage2',o.ch2]])for(const[k,v]of Object.entries(ch||{}))if(k in S[st].vals)S[st].vals[k]=v;
+}
+
+/* ---------------- tabs + boot ---------------- */
+const TABS=[['prep','0 · Prepare the machine'],['stage1','1 · Stage 1'],['stage2','2 · Stage 2'],['results','3 · Watch & results']];
+function showTab(id){TABS.forEach(([t],i)=>{$('#t-'+t).classList.toggle('on',t===id);$('#nav').children[i].classList.toggle('on',t===id)});if(id==='stage2')renderForm('stage2');history.replaceState(null,'','#'+id);renderCmds()}
+TABS.forEach(([id,label])=>$('#nav').append(h('button',{onclick:()=>showTab(id)},label)));
+$('#ver').textContent=`setup_train @ ${D.commit} · page built ${D.built}`;
+if(D.dirty||D.unpushed)$('#warn').append(h('div',{class:'msg w'},'⚠ This page was built from setup_train with '+[D.dirty?'uncommitted changes':null,D.unpushed?D.unpushed+' commit(s) that are not pushed':null].filter(Boolean).join(' and ')+'. The AWS clone will not have them: commit + push setup_train, then rebuild this page (python3 build.py).'));
+$('#l-cutoff').placeholder=D.loader.cutoff_hz;$('#l-ps').placeholder=D.loader.pad_start_s;$('#l-pe').placeholder=D.loader.pad_end_s;
+buildCmdBlocks();load();
+document.querySelectorAll('[data-save]').forEach(e=>{e.addEventListener('input',()=>{renderCmds();save()});e.addEventListener('change',()=>{renderCmds();save()})});
+$('#s1-search').oninput=()=>applySearch('stage1');$('#s2-search').oninput=()=>applySearch('stage2');
+$('#s1-reset').onclick=()=>resetStage('stage1');$('#s2-reset').onclick=()=>resetStage('stage2');
+renderForm('stage1');renderForm('stage2');
+const t0=(location.hash||'#prep').slice(1);showTab(TABS.some(t=>t[0]===t0)?t0:'prep');
+</script>
+</body>
+</html>
